@@ -822,6 +822,19 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
     setAttentionIndex(0);
     document.getElementById(`draft-tab-${next.key}`)?.focus();
   };
+  // Item labels on two lines where they are long, e.g. "VCT / (Pre-Event)", "Student / Brief"
+  const LABEL_BREAKS: Record<string, [string, string]> = {
+    'PG Consent Letter': ['PG Consent', 'Letter'],
+    'VCT (Pre-Event)': ['VCT', '(Pre-Event)'],
+    'Student Brief': ['Student', 'Brief'],
+    'VCT (Post-Event)': ['VCT', '(Post-Event)'],
+    'Reflection Questions': ['Reflection', 'Questions'],
+    'Social Media Post': ['Social', 'Media Post'],
+  };
+  const splitLabel = (label: string) => {
+    const parts = LABEL_BREAKS[label];
+    return parts ? <>{parts[0]}<br />{parts[1]}</> : label;
+  };
   const draftsLabel = `${shownDeliverables.length} ${shownDeliverables.length === 1 ? 'draft' : 'drafts'}`;
   const committeeOptions = (exclude: string[]) => allowlistedUsers.filter(u => !exclude.includes(u.id));
   const lockedPacking = packingOptions.filter(o => o.locked);
@@ -1584,8 +1597,9 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
       {step === 1 && (
         <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
-            <div className="pointer-events-auto bg-white rounded-t-2xl border border-b-0 border-slate-200 shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.18)] px-4 sm:px-6 lg:px-8 pt-3.5 pb-4 space-y-3">
-              <div className="flex items-start gap-3 sm:gap-4">
+            <div className="pointer-events-auto bg-white rounded-t-2xl border border-b-0 border-slate-200 shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.18)] px-4 sm:px-6 lg:px-8 pt-3.5 pb-4 grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 sm:gap-x-6 gap-y-3">
+              {/* Heading and instruction (left), the action and what is still needed (right) */}
+              <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                 <span className="hidden sm:flex w-11 h-11 rounded-full bg-emerald-50 items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5 text-emerald-700" />
                 </span>
@@ -1603,12 +1617,13 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                       : 'Tap an item to deselect it if it is not required. Tap it again to add it back.'}
                   </p>
                 </div>
-                <div className="shrink-0 flex flex-col items-stretch gap-1.5">
+              </div>
+              <div className="shrink-0 flex flex-col items-stretch gap-1.5 sm:row-span-2 sm:w-[14.5rem]">
                   <button
                     type="button"
                     onClick={handleGenerateDeliverables}
                     disabled={!canGenerate}
-                    className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0"
+                    className="h-12 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold whitespace-nowrap flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0"
                   >
                     <Sparkles className="w-5 h-5 hidden sm:block" />
                     {isGenerating ? 'Generating...' : <><span className="sm:hidden">Generate</span><span className="hidden sm:inline">Generate {draftsLabel}</span></>}
@@ -1622,12 +1637,12 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                       </ul>
                     </div>
                   )}
-                </div>
               </div>
+              {/* The items to draft, under the heading; they wrap onto a second row when needed */}
               <div
                 role="group"
                 aria-label="Items to draft"
-                className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5"
+                className="col-span-2 sm:col-span-1 flex gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible -mx-1 px-1 pt-1.5 pb-0.5"
               >
                 {DELIVERABLES.map(d => {
                   const on = selectedDeliverables.includes(d.key);
@@ -1639,18 +1654,16 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                       aria-pressed={on}
                       title={on ? `${d.shortLabel} will be drafted. Tap to deselect it.` : `${d.shortLabel} will not be drafted. Tap to add it back.`}
                       onClick={() => toggleDeliverable(d.key, !on)}
-                      className={`relative shrink-0 min-h-12 flex items-center gap-1.5 pl-2.5 pr-6 py-1.5 rounded-xl border text-left text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
+                      className={`relative shrink-0 min-h-12 flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-left text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
                         on
                           ? 'bg-emerald-50 border-emerald-600 text-emerald-900 hover:bg-emerald-100'
                           : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100 hover:text-slate-500'
                       }`}
                     >
                       <Icon className={`w-5 h-5 shrink-0 ${on ? 'text-emerald-700' : 'text-slate-300'}`} strokeWidth={1.75} />
-                      <span className="max-w-[5.5rem]">
-                        {d.shortLabel.startsWith('VCT (') ? <>VCT<br /><span className="whitespace-nowrap">{d.shortLabel.slice(4)}</span></> : d.shortLabel}
-                      </span>
+                      <span className="whitespace-nowrap">{splitLabel(d.shortLabel)}</span>
                       <span
-                        className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center ${on ? 'bg-emerald-700 text-white' : 'border-2 border-slate-300'}`}
+                        className={`absolute -top-1.5 -right-1.5 w-[18px] h-[18px] rounded-full flex items-center justify-center ring-2 ring-white ${on ? 'bg-emerald-700 text-white' : 'bg-white border-2 border-slate-300'}`}
                         aria-hidden="true"
                       >
                         {on && <Check className="w-3 h-3" strokeWidth={3} />}

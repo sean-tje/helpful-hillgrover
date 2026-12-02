@@ -693,11 +693,11 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
 
   // Required on this page before the drafts can be generated
   const missingFields = [
-    !title.trim() && 'a working title',
-    !learningObjectives.trim() && 'key learning objectives',
-    !keyDetails.trim() && 'key activities',
-    missingVenues && 'the reporting and dismissal venues',
-    selectedDeliverables.length === 0 && 'at least one draft',
+    !title.trim() && 'Working title',
+    !learningObjectives.trim() && 'Key learning objectives',
+    !keyDetails.trim() && 'Key activities',
+    missingVenues && 'Reporting and dismissal venues',
+    selectedDeliverables.length === 0 && 'At least one item to draft',
   ].filter(Boolean) as string[];
   const canGenerate = missingFields.length === 0 && !isGenerating;
 
@@ -1585,7 +1585,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
         <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">
             <div className="pointer-events-auto bg-white rounded-t-2xl border border-b-0 border-slate-200 shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.18)] px-4 sm:px-6 lg:px-8 pt-3.5 pb-4 space-y-3">
-              <div className="flex items-center gap-3 sm:gap-4">
+              <div className="flex items-start gap-3 sm:gap-4">
                 <span className="hidden sm:flex w-11 h-11 rounded-full bg-emerald-50 items-center justify-center shrink-0">
                   <Sparkles className="w-5 h-5 text-emerald-700" />
                 </span>
@@ -1597,30 +1597,37 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                       ? 'This 1 item will be drafted'
                       : `These ${shownDeliverables.length} items will be drafted`}
                   </div>
-                  <p className="text-[13px] text-slate-600 truncate" title={missingFields.length ? `To continue, add ${missingFields.join(', ')}.` : undefined}>
+                  <p className="text-[13px] text-slate-600">
                     {shownDeliverables.length === 0
                       ? 'Select at least one item below.'
                       : 'Tap an item to deselect it if it is not required. Tap it again to add it back.'}
-                    {missingFields.length > 0 && shownDeliverables.length > 0 && (
-                      <span className="text-amber-800"> To continue, add {missingFields.join(', ')}.</span>
-                    )}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleGenerateDeliverables}
-                  disabled={!canGenerate}
-                  className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0"
-                >
-                  <Sparkles className="w-5 h-5 hidden sm:block" />
-                  {isGenerating ? 'Generating...' : <><span className="sm:hidden">Generate</span><span className="hidden sm:inline">Generate {draftsLabel}</span></>}
-                  <ArrowRight className="w-5 h-5" />
-                </button>
+                <div className="shrink-0 flex flex-col items-stretch gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleGenerateDeliverables}
+                    disabled={!canGenerate}
+                    className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition shrink-0"
+                  >
+                    <Sparkles className="w-5 h-5 hidden sm:block" />
+                    {isGenerating ? 'Generating...' : <><span className="sm:hidden">Generate</span><span className="hidden sm:inline">Generate {draftsLabel}</span></>}
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                  {missingFields.length > 0 && !isGenerating && (
+                    <div className="text-[12px] leading-snug text-orange-800" role="status">
+                      <span className="font-semibold">Required information:</span>
+                      <ul className="list-disc pl-4">
+                        {missingFields.map(f => <li key={f}>{f}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </div>
               <div
                 role="group"
                 aria-label="Items to draft"
-                className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5 lg:grid lg:grid-cols-7 lg:overflow-visible"
+                className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-0.5"
               >
                 {DELIVERABLES.map(d => {
                   const on = selectedDeliverables.includes(d.key);
@@ -1632,16 +1639,18 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                       aria-pressed={on}
                       title={on ? `${d.shortLabel} will be drafted. Tap to deselect it.` : `${d.shortLabel} will not be drafted. Tap to add it back.`}
                       onClick={() => toggleDeliverable(d.key, !on)}
-                      className={`relative shrink-0 lg:shrink min-h-12 flex items-center gap-2 pl-2.5 pr-7 py-1.5 rounded-xl border text-left text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
+                      className={`relative shrink-0 min-h-12 flex items-center gap-1.5 pl-2.5 pr-6 py-1.5 rounded-xl border text-left text-[13px] font-semibold leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-600/20 ${
                         on
                           ? 'bg-emerald-50 border-emerald-600 text-emerald-900 hover:bg-emerald-100'
                           : 'bg-slate-50 border-slate-200 text-slate-400 hover:bg-slate-100 hover:text-slate-500'
                       }`}
                     >
                       <Icon className={`w-5 h-5 shrink-0 ${on ? 'text-emerald-700' : 'text-slate-300'}`} strokeWidth={1.75} />
-                      <span className="whitespace-nowrap lg:whitespace-normal">{d.shortLabel}</span>
+                      <span className="max-w-[5.5rem]">
+                        {d.shortLabel.startsWith('VCT (') ? <>VCT<br /><span className="whitespace-nowrap">{d.shortLabel.slice(4)}</span></> : d.shortLabel}
+                      </span>
                       <span
-                        className={`absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center ${on ? 'bg-emerald-700 text-white' : 'border-2 border-slate-300'}`}
+                        className={`absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center ${on ? 'bg-emerald-700 text-white' : 'border-2 border-slate-300'}`}
                         aria-hidden="true"
                       >
                         {on && <Check className="w-3 h-3" strokeWidth={3} />}

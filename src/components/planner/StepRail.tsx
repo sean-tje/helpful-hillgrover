@@ -4,9 +4,9 @@ import { Check } from 'lucide-react';
 // A slim milestone rail: current step filled green, completed steps ticked, upcoming outlined
 const STEPS = ['Details', 'Deliverables', 'Milestone Review'];
 
-export const StepRail: React.FC<{ step: 1 | 2 | 3 }> = ({ step }) => (
+export const StepRail: React.FC<{ step: 1 | 2 | 3; steps?: string[] }> = ({ step, steps = STEPS }) => (
   <ol className="flex items-center gap-3 text-[15px]" aria-label="Progress">
-    {STEPS.map((label, i) => {
+    {steps.map((label, i) => {
       const n = i + 1;
       const state = n < step ? 'done' : n === step ? 'current' : 'upcoming';
       return (

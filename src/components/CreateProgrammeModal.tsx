@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useData } from '../context/DataContext';
+import { useOptionalData } from '../context/DataContext';
 import { ProgrammeType, VenueSetting, ConditionalAnswers, Programme, Task, Document, PgLetterFields, RamsFields, StudentBriefFields } from '../types';
 import { PgLetterEditor } from './PgLetterEditor';
 import { RamsEditor } from './RamsEditor';
@@ -54,7 +54,13 @@ interface CreateProgrammeModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreated: (programmeId: string) => void;
+  // The cover page's version for any teacher: only the RAMS, PG letter and social media post,
+  // teachers typed by name, and nothing saved (it ends after reviewing and downloading)
+  publicMode?: boolean;
 }
+
+// The items the cover page's "Plan a programme" drafts
+const PUBLIC_DELIVERABLE_KEYS: DeliverableKey[] = ['parentsGatewayConsentForm', 'ramsDocument', 'celebratorySocialMediaPost'];
 
 export type DeliverableKey =
   | 'studentInstructionBrief'
@@ -258,9 +264,13 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
   isOpen,
   onClose,
   onCreated,
+  publicMode = false,
 }) => {
   const { currentUser, allowlistedUsers, isCommitteeLead } = useAuth();
-  const { addProgramme, addDocument } = useData();
+  // The cover page has no committee data; programmes are only saved when signed in
+  const data = useOptionalData();
+  const availableDeliverables = publicMode ? DELIVERABLES.filter(d => PUBLIC_DELIVERABLE_KEYS.includes(d.key)) : DELIVERABLES;
+  const [publicTicName, setPublicTicName] = useState('');
 
   // 3-Step workflow: 1. Programme Details -> 2. 7 Generated Deliverables -> 3. Milestone Review
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -303,7 +313,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
   const [includePackingList, setIncludePackingList] = useState(true);
   const [isOvernight, setIsOvernight] = useState(false);
   // The deliverables the teacher wants generated (all 7 to start with)
-  const [selectedDeliverables, setSelectedDeliverables] = useState<DeliverableKey[]>(() => DELIVERABLES.map(d => d.key));
+  const [selectedDeliverables, setSelectedDeliverables] = useState<DeliverableKey[]>(() => (publicMode ? PUBLIC_DELIVERABLE_KEYS : DELIVERABLES.map(d => d.key)));
   const [vctNoticeBy, setVctNoticeBy] = useState('');
   const [newPackingItem, setNewPackingItem] = useState('');
   const [additionalDetails, setAdditionalDetails] = useState('');
@@ -423,22 +433,26 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
   const officialName = (id: string) => userById(id)?.fullName || userById(id)?.name || '';
   const icIds = [firstIcId, secondIcId, thirdIcId].filter(Boolean);
   const icNames = icIds.map(officialName).filter(Boolean).join(' / ');
-  const namedStaffCount = icIds.length + supportingTeacherIds.filter(id => !icIds.includes(id)).length + supportingTeacherNames.length;
+  const namedStaffCount = publicMode
+    ? (publicTicName.trim() ? 1 : 0) + supportingTeacherNames.length
+    : icIds.length + supportingTeacherIds.filter(id => !icIds.includes(id)).length + supportingTeacherNames.length;
   const teacherCount = teacherCountInput ?? Math.max(namedStaffCount, 1);
   const teachersNeeded = Math.ceil((participantCount || 0) / 20); // 1:20 teacher-student ratio
-  const teacherNames = [
-    ...icIds.map(officialName),
-    ...supportingTeacherIds.filter(id => !icIds.includes(id)).map(officialName),
-    ...supportingTeacherNames,
-  ].filter(Boolean).join(' / ');
+  const teacherNames = (publicMode
+    ? [publicTicName.trim(), ...supportingTeacherNames]
+    : [
+        ...icIds.map(officialName),
+        ...supportingTeacherIds.filter(id => !icIds.includes(id)).map(officialName),
+        ...supportingTeacherNames,
+      ]).filter(Boolean).join(' / ');
   // Parents Gateway shows the teachers-in-charge with their schools.gov.sg emails
-  const contactTeachers = [firstIcId, secondIcId].filter(Boolean)
+  const contactTeachers = publicMode ? publicTicName.trim() : [firstIcId, secondIcId].filter(Boolean)
     .map(id => (userById(id)?.pgEmail ? `${officialName(id)} (${userById(id)!.pgEmail})` : officialName(id)))
     .filter(Boolean)
     .join(' or ');
   const shownDeliverables = DELIVERABLES.filter(d => selectedDeliverables.includes(d.key));
   const toggleDeliverable = (key: DeliverableKey, on: boolean) =>
-    setSelectedDeliverables(prev => DELIVERABLES.map(d => d.key).filter(k => (k === key ? on : prev.includes(k))));
+    setSelectedDeliverables(prev => availableDeliverables.map(d => d.key).filter(k => (k === key ? on : prev.includes(k))));
 
   // Choosing a type pre-ticks its logistics (the packing list follows the type)
   const handleProgrammeTypeChange = (type: ProgrammeType) => {
@@ -478,7 +492,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
     setStep(2);
 
     try {
-      const res = await fetch('/api/gemini/planner', {
+      const res = await fetch(publicMode ? '/api/public/plan' : '/api/gemini/planner', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -528,7 +542,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
       ) as Record<DeliverableKey, string>);
       setActiveDeliverableKey(selectedDeliverables[0]);
       setSnapshotPending(true);
-      setVctNoticeBy(prev => prev || icNames);
+      setVctNoticeBy(prev => prev || (publicMode ? publicTicName.trim() : icNames));
 
       setPgLetterFields(selectedDeliverables.includes('parentsGatewayConsentForm') ? data.pgLetterFields || null : null);
       setRamsFields(selectedDeliverables.includes('ramsDocument') ? data.ramsFields || null : null);
@@ -645,7 +659,8 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
       }));
 
     // Save programme and tasks
-    await addProgramme(newProgramme, activeTasks);
+    if (!data) return; // the cover page's version saves nothing
+    await data.addProgramme(newProgramme, activeTasks);
 
     // Automatically archive all 7 generated deliverables as official documents in the repository
     const deliverableCategoryMap: Record<DeliverableKey, any> = {
@@ -680,7 +695,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
           fileSize: `${Math.max(10, Math.round(content.length / 100))} KB`,
           excerpt: content.slice(0, 300) + '...',
         };
-        addDocument(docRecord).catch(err => console.warn('Failed to archive document:', err));
+        data.addDocument(docRecord).catch(err => console.warn('Failed to archive document:', err));
       }
     });
 
@@ -696,6 +711,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
     !title.trim() && 'Working title',
     !learningObjectives.trim() && 'Key learning objectives',
     !keyDetails.trim() && 'Key activities',
+    publicMode && !publicTicName.trim() && 'Teacher-in-charge',
     missingVenues && 'Reporting and dismissal venues',
     selectedDeliverables.length === 0 && 'At least one item to draft',
   ].filter(Boolean) as string[];
@@ -847,8 +863,8 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
           <ArrowLeft className="w-4 h-4" /> Cancel
         </button>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
-          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-slate-900">Create programme</h1>
-          <StepRail step={step} />
+          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-slate-900">{publicMode ? 'Plan a programme' : 'Create programme'}</h1>
+          <StepRail step={step} steps={publicMode ? ['Details', 'Drafts'] : undefined} />
         </div>
 
         <div className={step === 2 ? '' : 'bg-white rounded-3xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-12px_rgba(15,23,42,0.08)] px-5 sm:px-8 lg:px-10'}>
@@ -1064,55 +1080,79 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
 
               {/* Staffing */}
               <FormSection icon={Users} title="Staffing">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  <Field label="Teacher-in-charge (TIC)" required htmlFor="cp-tic">
-                    <StaffSelect
-                      id="cp-tic"
-                      value={firstIcId}
-                      disabled={!isCommitteeLead}
-                      onChange={id => {
-                        setFirstIcId(id);
-                        if (secondIcId === id) setSecondIcId('');
-                        if (thirdIcId === id) setThirdIcId('');
-                      }}
-                      options={allowlistedUsers}
-                      currentUserId={currentUser.id}
-                    />
-                  </Field>
-                  <Field label="2IC" htmlFor="cp-2ic">
-                    <StaffSelect
-                      id="cp-2ic"
-                      value={secondIcId}
-                      disabled={!isCommitteeLead}
-                      onChange={id => { setSecondIcId(id); if (thirdIcId === id) setThirdIcId(''); }}
-                      options={committeeOptions([firstIcId])}
-                      currentUserId={currentUser.id}
-                      allowNone
-                    />
-                  </Field>
-                  <Field label="3IC" htmlFor="cp-3ic">
-                    <StaffSelect
-                      id="cp-3ic"
-                      value={thirdIcId}
-                      disabled={!isCommitteeLead}
-                      onChange={setThirdIcId}
-                      options={committeeOptions([firstIcId, secondIcId])}
-                      currentUserId={currentUser.id}
-                      allowNone
-                    />
-                  </Field>
-                </div>
-                {!isCommitteeLead && (
-                  <p className="-mt-2 text-[13px] text-slate-500">You are the teacher-in-charge. The committee OIC or 2IC can assign other ICs.</p>
+                {publicMode ? (
+                  <>
+                    <Field label="Teacher-in-charge (TIC)" required htmlFor="cp-tic-name">
+                      <input
+                        id="cp-tic-name"
+                        value={publicTicName}
+                        onChange={e => setPublicTicName(e.target.value)}
+                        placeholder="Full name, e.g. Tan Mei Ling"
+                        className={inputClass}
+                      />
+                    </Field>
+                    <Field label="Supporting teachers">
+                      <StaffChips
+                        users={[]}
+                        selectedIds={[]}
+                        names={supportingTeacherNames}
+                        onChange={(_ids, names) => setSupportingTeacherNames(names)}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                      <Field label="Teacher-in-charge (TIC)" required htmlFor="cp-tic">
+                        <StaffSelect
+                          id="cp-tic"
+                          value={firstIcId}
+                          disabled={!isCommitteeLead}
+                          onChange={id => {
+                            setFirstIcId(id);
+                            if (secondIcId === id) setSecondIcId('');
+                            if (thirdIcId === id) setThirdIcId('');
+                          }}
+                          options={allowlistedUsers}
+                          currentUserId={currentUser.id}
+                        />
+                      </Field>
+                      <Field label="2IC" htmlFor="cp-2ic">
+                        <StaffSelect
+                          id="cp-2ic"
+                          value={secondIcId}
+                          disabled={!isCommitteeLead}
+                          onChange={id => { setSecondIcId(id); if (thirdIcId === id) setThirdIcId(''); }}
+                          options={committeeOptions([firstIcId])}
+                          currentUserId={currentUser.id}
+                          allowNone
+                        />
+                      </Field>
+                      <Field label="3IC" htmlFor="cp-3ic">
+                        <StaffSelect
+                          id="cp-3ic"
+                          value={thirdIcId}
+                          disabled={!isCommitteeLead}
+                          onChange={setThirdIcId}
+                          options={committeeOptions([firstIcId, secondIcId])}
+                          currentUserId={currentUser.id}
+                          allowNone
+                        />
+                      </Field>
+                    </div>
+                    {!isCommitteeLead && (
+                      <p className="-mt-2 text-[13px] text-slate-500">You are the teacher-in-charge. The committee OIC or 2IC can assign other ICs.</p>
+                    )}
+                    <Field label="Supporting teachers">
+                      <StaffChips
+                        users={committeeOptions(icIds)}
+                        selectedIds={supportingTeacherIds.filter(id => !icIds.includes(id))}
+                        names={supportingTeacherNames}
+                        onChange={(ids, names) => { setSupportingTeacherIds(ids); setSupportingTeacherNames(names); }}
+                      />
+                    </Field>
+                  </>
                 )}
-                <Field label="Supporting teachers">
-                  <StaffChips
-                    users={committeeOptions(icIds)}
-                    selectedIds={supportingTeacherIds.filter(id => !icIds.includes(id))}
-                    names={supportingTeacherNames}
-                    onChange={(ids, names) => { setSupportingTeacherIds(ids); setSupportingTeacherNames(names); }}
-                  />
-                </Field>
                 <Field label="No. of teachers" required htmlFor="cp-teachers">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <input
@@ -1268,9 +1308,10 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                     <FileText className="w-6 h-6 text-emerald-700" strokeWidth={1.75} />
                   </span>
                   <div>
-                    <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">Step 2: Deliverables</h2>
+                    <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">{publicMode ? 'Step 2: Drafts' : 'Step 2: Deliverables'}</h2>
                     <p className="text-[15px] text-slate-500">
                       Review, edit and download the {draftsLabel} generated for your programme.
+                      {publicMode && ' Nothing is saved, so download what you need before you leave.'}
                     </p>
                   </div>
                 </div>
@@ -1580,15 +1621,26 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
             >
               <ArrowLeft className="w-5 h-5" /> <span className="hidden sm:inline">Back to Details</span><span className="sm:hidden">Back</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              disabled={isGenerating}
-              className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 transition"
-            >
-              <span className="hidden sm:inline">Continue to Milestone Review</span><span className="sm:hidden">Continue</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+            {publicMode ? (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isGenerating}
+                className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 transition"
+              >
+                Done <Check className="w-5 h-5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                disabled={isGenerating}
+                className="h-12 px-4 sm:px-6 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[16px] font-semibold flex items-center gap-2.5 shadow-sm disabled:opacity-50 transition"
+              >
+                <span className="hidden sm:inline">Continue to Milestone Review</span><span className="sm:hidden">Continue</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1644,7 +1696,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                 aria-label="Items to draft"
                 className="col-span-2 sm:col-span-1 flex gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible -mx-1 px-1 pt-1.5 pb-0.5"
               >
-                {DELIVERABLES.map(d => {
+                {availableDeliverables.map(d => {
                   const on = selectedDeliverables.includes(d.key);
                   const Icon = d.icon;
                   return (

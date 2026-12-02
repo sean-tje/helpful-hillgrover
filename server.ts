@@ -682,7 +682,7 @@ app.post('/api/vct/docx', async (req, res) => {
 });
 
 // AI Planner Draft Generation Endpoint
-app.post('/api/gemini/planner', async (req, res) => {
+const plannerHandler = async (req: express.Request, res: express.Response) => {
   const { sourceProgramme, conditionalAnswers, teacherNames } = req.body;
   // Levels in their official names ("Sec 1" becomes "Secondary One") in every draft
   const programme = req.body.programme && {
@@ -1225,6 +1225,18 @@ SECTION D: ACTION COMMITMENT FOR TOMORROW
     programmeOverview: `${programme.title} scheduled for ${programme.startDate} at ${programme.venue}. All 7 standard Hillgrove planning deliverables generated.`,
     proposedTasks,
   });
+};
+
+app.post('/api/gemini/planner', plannerHandler);
+
+// The cover page's "Plan a programme" for any Hillgrove teacher: the same planner, limited to
+// the RAMS, the PG letter and the social media post (no committee data is read or saved)
+const PUBLIC_PLAN_DELIVERABLES = ['ramsDocument', 'parentsGatewayConsentForm', 'celebratorySocialMediaPost'];
+app.post('/api/public/plan', (req, res) => {
+  const asked = Array.isArray(req.body?.deliverables) ? req.body.deliverables.map(String) : PUBLIC_PLAN_DELIVERABLES;
+  const deliverables = PUBLIC_PLAN_DELIVERABLES.filter(k => asked.includes(k));
+  req.body = { ...req.body, deliverables: deliverables.length ? deliverables : PUBLIC_PLAN_DELIVERABLES };
+  return plannerHandler(req, res);
 });
 
 // Chair Year-End Insights Endpoint

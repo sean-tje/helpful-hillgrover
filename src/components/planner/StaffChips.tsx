@@ -91,7 +91,7 @@ export const StaffChips: React.FC<StaffChipsProps> = ({ users, selectedIds, name
           {query.trim() && !matches.some(u => u.name.toLowerCase() === query.trim().toLowerCase()) && (
             <li>
               <button type="button" onMouseDown={e => e.preventDefault()} onClick={addTyped} className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-emerald-800">
-                Add "{query.trim()}" (not in the committee)
+                Add "{query.trim()}"{users.length ? ' (not in the committee)' : ''}
               </button>
             </li>
           )}

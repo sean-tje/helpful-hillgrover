@@ -22,6 +22,7 @@ const PUBLIC_API = new Set([
   '/api/pg-letter/docx',
   '/api/gemini/hillgrove-gpt',
   '/api/export-word',
+  '/api/public/plan',
 ]);
 
 export const committeeMemberByEmail = (email?: string | null): User | undefined => {

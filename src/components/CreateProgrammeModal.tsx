@@ -1112,7 +1112,7 @@ export const CreateProgrammeModal: React.FC<CreateProgrammeModalProps> = ({
                     />
                     <p className={`text-[13px] ${teacherCount < teachersNeeded ? 'text-amber-800' : 'text-slate-500'}`}>
                       {teacherCount < teachersNeeded && <TriangleAlert className="inline w-4 h-4 mr-1 -mt-0.5 text-amber-600" />}
-                      {teacherCount < teachersNeeded && 'You need to include more teachers. '}
+                      {teacherCount < teachersNeeded ? 'You need to include more teachers. ' : 'There are enough teachers for this event. '}
                       At least {teachersNeeded} {teachersNeeded === 1 ? 'teacher is' : 'teachers are'} needed to meet the 1:20 ratio for {participantCount} students.
                     </p>
                   </div>
